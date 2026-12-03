@@ -1,0 +1,13 @@
+name: GitLeaks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  gitleaks:
+    uses: clawSean/git-security-baseline/.github/workflows/gitleaks.yml@95d9ef8505d7d38a6b7a9c599b00781600221aa7
