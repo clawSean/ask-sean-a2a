@@ -33,11 +33,11 @@ by installing or launching this bridge.
 1. Enable the bundled OpenClaw A2A channel and configure a dedicated trusted peer
    with a unique high-entropy bearer token. Bind that peer to the intended agent.
    Follow the [OpenClaw A2A documentation](https://docs.openclaw.ai/channels/a2a).
-2. Store that same bearer token in a private file **outside this repository**.
-   On macOS/Linux, set its permissions to `600`. Do not paste it into chat or a
-   tool argument.
+2. Store that same bearer token in 1Password. Supply only its `op://` reference
+   to the bridge; the `op` CLI must already be authenticated in the bridge's
+   environment. Do not paste the token into chat or a tool argument.
 3. Add the bridge as a stdio MCP server in your client. Use absolute paths for
-   Node, `server.mjs`, and the token file.
+   Node and `server.mjs`.
 
 Example Codex `config.toml` entry—replace all example paths:
 
@@ -45,22 +45,37 @@ Example Codex `config.toml` entry—replace all example paths:
 [mcp_servers.ask_sean]
 command = "/absolute/path/to/node"
 args = ["/absolute/path/to/ask-sean-a2a/src/server.mjs"]
-startup_timeout_sec = 10
+startup_timeout_sec = 20
 tool_timeout_sec = 60
 
 [mcp_servers.ask_sean.env]
 ASK_SEAN_ENDPOINT = "http://127.0.0.1:18789/a2a/v1"
-ASK_SEAN_TOKEN_FILE = "/absolute/private/path/codex-a2a.token"
+ASK_SEAN_TOKEN_OP_REF = "op://YourVault/Your A2A Peer/password"
+# ASK_SEAN_OP_BIN = "/absolute/path/to/op" # Optional; defaults to op on PATH.
 ```
 
-`ASK_SEAN_TOKEN_FILE` is required; `ASK_SEAN_ENDPOINT` defaults to the loopback
-URL above. For non-loopback endpoints, HTTPS is required. The endpoint cannot
+Configure exactly one credential source: `ASK_SEAN_TOKEN_OP_REF` (recommended)
+or the portable `ASK_SEAN_TOKEN_FILE` fallback. The file fallback requires a
+private regular file (permissions `600` on macOS/Linux), outside this repository;
+do not use it where local policy prohibits persisted credentials.
+
+`ASK_SEAN_ENDPOINT` defaults to the loopback URL above.
+For non-loopback endpoints, HTTPS is required. The endpoint cannot
 contain credentials, query parameters, or fragments. HTTP redirects are refused,
 so a redirect cannot forward the bearer token to another destination.
 
-The token is read from disk for each HTTP request. Rotation on the OpenClaw side
-still follows that runtime's configuration/restart requirements. Token-file
-contents and upstream error bodies are not logged or included in error results.
+The 1Password token is fetched once at process startup using `execFile`, without
+a shell, and retained only in process memory. Lookup timeout is 10 seconds;
+captured stdout/stderr are never included in failure results. Restart the MCP
+bridge after rotating this token. The optional file source is reread for each
+request. Rotation on the OpenClaw side still follows that runtime's
+configuration/restart requirements. Token contents and upstream error bodies
+are not logged or included in error results.
+
+GUI apps may not inherit your terminal's 1Password service-account environment.
+Use your host's approved local launcher to provide its existing bootstrap
+environment, without printing it or writing fetched secrets. Keep machine-local
+launcher paths and credentials out of the public repository.
 
 ## Use
 
@@ -122,6 +137,8 @@ OpenClaw can deduplicate it while the task is retained.
 - Bounded polling, incomplete tasks, and polling errors.
 - Timeout ambiguity without blind resend; redirect credential isolation.
 - Response identity checks, token permissions, and input limits.
+- 1Password literal argument handling, memory-only token use, and sanitization
+  of failing subprocess output and startup errors.
 
 These tests use synthetic tokens and a scripted local agent. They do **not**
 alone prove a particular Codex app installation or production OpenClaw channel;

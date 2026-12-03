@@ -1,10 +1,13 @@
 import { readFile, stat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
 const TERMINAL = new Set(['TASK_STATE_COMPLETED', 'TASK_STATE_FAILED', 'TASK_STATE_REJECTED', 'TASK_STATE_CANCELED']);
 const CONTEXT = /^[A-Za-z0-9._:-]{1,128}$/;
 const MAX_RESPONSE = 1024 * 1024;
+const execFileAsync = promisify(execFile);
 
 export function validateEndpoint(value) {
   const url = new URL(value);
@@ -21,6 +24,19 @@ export async function readToken(tokenFile) {
   const token = (await readFile(tokenFile, 'utf8')).trim();
   if (!token || /\s/.test(token)) throw new Error('Token file must contain one nonempty bearer token');
   return token;
+}
+
+export async function readOpToken(opRef, opBin = 'op') {
+  if (typeof opRef !== 'string' || !opRef.startsWith('op://') || /[\r\n\0]/.test(opRef)) throw new Error('Invalid 1Password secret reference');
+  try {
+    const { stdout } = await execFileAsync(opBin, ['read', opRef], { encoding: 'utf8', timeout: 10000, maxBuffer: 65536, windowsHide: true });
+    const token = stdout.trim();
+    if (!token || /\s/.test(token)) throw new Error('Invalid bearer token');
+    return token;
+  } catch {
+    // execFile failures contain stdout/stderr and command details. Never propagate them.
+    throw new Error('1Password token lookup failed; check CLI authentication and secret reference');
+  }
 }
 
 export function summarize(task, messageId) {
@@ -40,15 +56,27 @@ export function summarize(task, messageId) {
 }
 
 export class A2AClient {
-  constructor({ endpoint = 'http://127.0.0.1:18789/a2a/v1', tokenFile, pollMs = 3000, requestTimeoutMs = 10000 }) {
+  #opToken;
+  constructor({ endpoint = 'http://127.0.0.1:18789/a2a/v1', tokenFile, tokenOpRef, opBin = 'op', pollMs = 3000, requestTimeoutMs = 10000 }) {
+    if (Boolean(tokenFile) === Boolean(tokenOpRef)) throw new Error('Configure exactly one token source: ASK_SEAN_TOKEN_OP_REF or ASK_SEAN_TOKEN_FILE');
     this.endpoint = validateEndpoint(endpoint);
     this.tokenFile = tokenFile;
+    this.tokenOpRef = tokenOpRef;
+    this.opBin = opBin;
     this.pollMs = pollMs;
     this.requestTimeoutMs = requestTimeoutMs;
   }
 
+  async initialize() {
+    if (this.tokenOpRef) {
+      this.#opToken ??= readOpToken(this.tokenOpRef, this.opBin);
+      await this.#opToken;
+    } else await readToken(this.tokenFile);
+  }
+
   async rpc(method, params, timeoutMs = this.requestTimeoutMs) {
-    const token = await readToken(this.tokenFile);
+    await this.initialize();
+    const token = this.tokenOpRef ? await this.#opToken : await readToken(this.tokenFile);
     const id = randomUUID();
     let response;
     try {

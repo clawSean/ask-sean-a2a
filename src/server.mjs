@@ -2,9 +2,16 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import { A2AClient, readToken } from './a2a.mjs';
+import { A2AClient } from './a2a.mjs';
 
-const client = new A2AClient({ endpoint: process.env.ASK_SEAN_ENDPOINT, tokenFile: process.env.ASK_SEAN_TOKEN_FILE });
+let client;
+try {
+  client = new A2AClient({ endpoint: process.env.ASK_SEAN_ENDPOINT, tokenFile: process.env.ASK_SEAN_TOKEN_FILE, tokenOpRef: process.env.ASK_SEAN_TOKEN_OP_REF, opBin: process.env.ASK_SEAN_OP_BIN });
+  await client.initialize();
+} catch {
+  console.error('ask-sean-a2a startup failed. Check endpoint and exactly one configured token source (1Password or private file).');
+  process.exit(1);
+}
 const server = new Server({ name: 'ask-sean-a2a', version: '0.1.0' }, { capabilities: { tools: {} } });
 server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: [
   {
@@ -38,9 +45,8 @@ server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
 });
 
 try {
-  await readToken(process.env.ASK_SEAN_TOKEN_FILE);
   await server.connect(new StdioServerTransport());
 } catch {
-  console.error('ask-sean-a2a startup failed. Check endpoint and private ASK_SEAN_TOKEN_FILE configuration.');
+  console.error('ask-sean-a2a stdio startup failed.');
   process.exitCode = 1;
 }
