@@ -4,7 +4,7 @@
   "description": "Fixed-peer MCP stdio bridge to an OpenClaw A2A agent",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": { "node": ">=22.15" },
   "scripts": { "start": "node src/server.mjs", "test": "node --test" },
   "dependencies": { "@modelcontextprotocol/sdk": "1.32.1" },
   "license": "MIT"

@@ -1,6 +1,6 @@
 # Ask Sean · A2A ↔ MCP
 
-![Node](https://img.shields.io/badge/Node-22%2B-339933?logo=node.js&logoColor=white)
+![Node](https://img.shields.io/badge/Node-22.15%2B-339933?logo=node.js&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-stdio-blue)
 ![A2A](https://img.shields.io/badge/A2A-1.0-purple)
 
@@ -15,7 +15,7 @@ an inbound A2A server.
 
 ## Install
 
-Requires Node.js 22 or newer and a configured OpenClaw A2A peer.
+Requires Node.js 22.15 or newer and a configured OpenClaw A2A peer.
 
 ```sh
 git clone https://github.com/clawSean/ask-sean-a2a.git
@@ -73,9 +73,50 @@ configuration/restart requirements. Token contents and upstream error bodies
 are not logged or included in error results.
 
 GUI apps may not inherit your terminal's 1Password service-account environment.
-Use your host's approved local launcher to provide its existing bootstrap
-environment, without printing it or writing fetched secrets. Keep machine-local
-launcher paths and credentials out of the public repository.
+The optional launcher below can import the existing bootstrap credential without
+importing unrelated secrets. Keep machine-local paths and credentials out of the
+public repository.
+
+### Optional desktop / service launcher
+
+On macOS/Linux, `scripts/with-op-env.mjs` imports **only**
+`OP_SERVICE_ACCOUNT_TOKEN` from a trusted existing service environment file when
+that key is not already set. The file must be a non-symlink regular file owned
+by the current user, with no group/other permission bits. Set
+`OPENCLAW_SERVICE_ENV_FILE` explicitly, or use the conventional OpenClaw path
+`~/.openclaw/service-env/ai.openclaw.gateway.env`.
+
+Only a single literal `export OP_SERVICE_ACCOUNT_TOKEN='value'` assignment
+(also double-quoted or unquoted) is accepted. It does not source the file,
+evaluate shell expressions, or import any other key. The launcher replaces
+itself with the target process using `execve`, preserving normal process/signal
+ownership and argument boundaries. The target command must be an absolute path.
+
+To bootstrap the MCP server, change its `args` to:
+
+```toml
+args = [
+  "/absolute/path/to/ask-sean-a2a/scripts/with-op-env.mjs",
+  "--",
+  "/absolute/path/to/node",
+  "/absolute/path/to/ask-sean-a2a/src/server.mjs"
+]
+```
+
+For an explicitly authorized Gateway or CLI configuration using the
+`${A2A_CODEX_LOCAL_TOKEN}` placeholder, `--a2a-token` additionally reads
+`ASK_SEAN_TOKEN_OP_REF` through 1Password and sets that environment variable
+**in memory only**, before executing the command:
+
+```sh
+/absolute/path/to/node /absolute/path/to/ask-sean-a2a/scripts/with-op-env.mjs \
+  --a2a-token -- /absolute/path/to/command original arguments
+```
+
+This helper does not create the 1Password item, modify LaunchAgents, change live
+config, install wrappers, or restart any service. Its caller owns those actions
+and their authorization. A missing credential or unsafe bootstrap file fails
+closed without printing captured secret-bearing error output.
 
 ## Use
 
@@ -139,10 +180,19 @@ OpenClaw can deduplicate it while the task is retained.
 - Response identity checks, token permissions, and input limits.
 - 1Password literal argument handling, memory-only token use, and sanitization
   of failing subprocess output and startup errors.
+- Bootstrap-file ownership/permissions, shell-expression rejection, exclusion
+  of unrelated environment secrets, and intact `execve` argument delivery.
 
 These tests use synthetic tokens and a scripted local agent. They do **not**
 alone prove a particular Codex app installation or production OpenClaw channel;
 those require a separate live send/follow-up/poll test.
+
+After enabling a peer, run `node scripts/live-proof.mjs` explicitly in the same
+credential environment to test a real reply, retry deduplication, same-context
+follow-up, and original-task retrieval. This contacts the configured real agent
+and is deliberately not part of `npm test`. Its output contains synthetic test
+receipts only. It proves the stdio/A2A path, **not** GUI delivery; verify the
+actual client separately.
 
 ## Why a small adapter?
 

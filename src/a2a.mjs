@@ -26,10 +26,10 @@ export async function readToken(tokenFile) {
   return token;
 }
 
-export async function readOpToken(opRef, opBin = 'op') {
+export async function readOpToken(opRef, opBin = 'op', env = process.env) {
   if (typeof opRef !== 'string' || !opRef.startsWith('op://') || /[\r\n\0]/.test(opRef)) throw new Error('Invalid 1Password secret reference');
   try {
-    const { stdout } = await execFileAsync(opBin, ['read', opRef], { encoding: 'utf8', timeout: 10000, maxBuffer: 65536, windowsHide: true });
+    const { stdout } = await execFileAsync(opBin, ['read', opRef], { encoding: 'utf8', timeout: 10000, maxBuffer: 65536, windowsHide: true, env });
     const token = stdout.trim();
     if (!token || /\s/.test(token)) throw new Error('Invalid bearer token');
     return token;
